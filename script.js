@@ -2,32 +2,83 @@
 const cityInput = document.getElementById("cityInput");
 const searchBtn = document.getElementById("searchBtn");
 const weatherResult = document.getElementById("weatherResult");
+const locationBtn = document.getElementById("locationBtn");
+
+locationBtn.addEventListener("click", () => {
+    if (navigator.geolocation) {
+        locationBtn.innerText = "Getting Location...";
+
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+
+                getCityCoordinates("", {
+                latitude: lat,
+                longitude: lon
+});
+
+                locationBtn.innerText = "📍 Use My Location";
+            },
+            () => {
+                alert("Unable to get your location. Please allow location access.");
+                locationBtn.innerText = "📍 Use My Location";
+            }
+        );
+    } else {
+        alert("Geolocation is not supported by your browser.");
+    }
+});
 
 
-async function getCityCoordinates(city) {
+async function getCityCoordinates(city, coordinates = null) {
     try {
         weatherResult.textContent = "Loading weather data...";
 
         // Get City Coordinates
-        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
+        let latitude, longitude, cityName, countryName;
 
-        const response = await fetch(url);
+if (coordinates) {
+    latitude = coordinates.latitude;
+    longitude = coordinates.longitude;
 
-        if (!response.ok) {
-            throw new Error("Geocoding API failed");
-        }
+    const reverseUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`;
 
-        const data = await response.json();
+    const reverseResponse = await fetch(reverseUrl);
 
-        if (!data.results || data.results.length === 0) {
-            weatherResult.textContent = "City not found! Please enter a valid city name.";
-            return;
-        }
+    if (reverseResponse.ok) {
+        const locationData = await reverseResponse.json();
 
-        const place = data.results[0];
+        cityName = locationData.locality || locationData.city || "Your Current Location";
+        countryName = locationData.countryName || "";
+    } else {
+        cityName = "Your Current Location";
+        countryName = "";
+    }
+}
+else {
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=10&language=en&format=json`;
 
-        const latitude = place.latitude;
-        const longitude = place.longitude;
+    const response = await fetch(url);
+
+    if (!response.ok) {
+        throw new Error("Geocoding API failed");
+    }
+
+    const data = await response.json();
+
+    if (!data.results || data.results.length === 0) {
+        weatherResult.textContent = "City not found!";
+        return;
+    }
+
+    const place = data.results[0];
+
+    latitude = place.latitude;
+    longitude = place.longitude;
+    cityName = place.name;
+    countryName = place.country;
+}
 
         // Get Current Weather
         const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&timezone=auto`;
@@ -64,7 +115,7 @@ async function getCityCoordinates(city) {
         // Display Current Weather
         weatherResult.innerHTML = `
     <div class="current-weather">
-        <h2>${place.name}, ${place.country}</h2>
+        <h2>${cityName}${countryName ? ", " + countryName : ""}</h2>
 
         <div class="current-temp">
             <h1>${current.temperature_2m}°C</h1>
@@ -152,6 +203,7 @@ weatherResult.innerHTML += forecastHTML;
         console.error(error);
     }
 }
+
 
 // Search Button
 searchBtn.addEventListener("click", function() {
